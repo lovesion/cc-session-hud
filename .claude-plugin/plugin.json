@@ -1,0 +1,73 @@
+{
+  "name": "cc-session-hud",
+  "version": "1.0.0",
+  "description": "A live one-line session HUD in the band above the prompt: turns, steps, tok/s, tokens, cache hit rate, context window, plus two optional quota windows read from any HTTP endpoint.",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "language": {
+      "type": "string",
+      "title": "Label language",
+      "description": "Word used for the labels in the band.",
+      "options": ["en", "zh"],
+      "default": "en"
+    },
+    "showStats": {
+      "type": "boolean",
+      "title": "Show the session figures",
+      "description": "Turns, steps, tok/s, tokens, cache hit rate and context fill.",
+      "default": true
+    },
+    "quotaUrl": {
+      "type": "string",
+      "title": "Quota endpoint URL",
+      "description": "Optional. A GET endpoint returning JSON with your rate-limit windows. Leave empty to hide the quota side and make no network request at all."
+    },
+    "quotaKey": {
+      "type": "string",
+      "title": "Quota API key",
+      "description": "Optional. Sent only in the auth header below. Stored in secure storage; never written to state, logs or the band. Falls back to the CC_SESSION_HUD_QUOTA_KEY environment variable.",
+      "sensitive": true
+    },
+    "quotaAuthHeader": {
+      "type": "string",
+      "title": "Auth header name",
+      "description": "Header the key rides in. Default: Authorization",
+      "default": "Authorization"
+    },
+    "quotaAuthPrefix": {
+      "type": "string",
+      "title": "Auth header prefix",
+      "description": "Text placed before the key. Default: \"Bearer \" (with the trailing space). Use an empty value for a raw key header.",
+      "default": "Bearer "
+    },
+    "quotaMode": {
+      "type": "string",
+      "title": "How to read a window",
+      "description": "object: the path leads to {used, cap} and the band shows the share left. percentRemaining: the value is already the share left. percentUsed: the value is the share used.",
+      "options": ["object", "percentRemaining", "percentUsed"],
+      "default": "object"
+    },
+    "quotaLabel1": {
+      "type": "string",
+      "title": "First window label",
+      "description": "Short label drawn before the first window, e.g. 5h.",
+      "default": "5h"
+    },
+    "quotaPath1": {
+      "type": "string",
+      "title": "First window path",
+      "description": "Dot path into the response JSON, e.g. windowLimits.fiveHour. Leave empty to hide this window."
+    },
+    "quotaLabel2": {
+      "type": "string",
+      "title": "Second window label",
+      "description": "Short label drawn before the second window, e.g. wk.",
+      "default": "wk"
+    },
+    "quotaPath2": {
+      "type": "string",
+      "title": "Second window path",
+      "description": "Dot path into the response JSON. Leave empty to show only one window."
+    }
+  }
+}

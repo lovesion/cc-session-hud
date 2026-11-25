@@ -1,0 +1,5 @@
+{
+  "name": "cc-session-hud",
+  "owner": { "name": "cc-session-hud" },
+  "plugins": [{ "name": "cc-session-hud", "source": "./" }]
+}
