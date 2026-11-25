@@ -1,5 +1,6 @@
 {
   "name": "cc-session-hud",
-  "owner": { "name": "cc-session-hud" },
+  "owner": { "name": "lovesion" },
+  "description": "A one-line live session HUD for Claude Code.",
   "plugins": [{ "name": "cc-session-hud", "source": "./" }]
 }

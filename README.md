@@ -23,7 +23,7 @@ you point it at an endpoint, up to two quota windows at the right edge.
 At the prompt of a terminal session:
 
 ```
-/plugin install cc-session-hud --marketplace <owner>/<repo>
+/plugin install cc-session-hud --marketplace lovesion/cc-session-hud
 ```
 
 Answer `y` to add the marketplace, then pick a scope (user scope installs it in
@@ -32,11 +32,11 @@ every session).
 From a shell:
 
 ```
-claude plugin install cc-session-hud --marketplace <owner>/<repo>
+claude plugin install cc-session-hud --marketplace lovesion/cc-session-hud
 ```
 
 In the desktop app, where `/plugin` does not run: click **+** next to the
-prompt box → **Plugins** → **Add marketplace** and enter `<owner>/<repo>`, then
+prompt box → **Plugins** → **Add marketplace** and enter `lovesion/cc-session-hud`, then
 **Add plugin**.
 
 The plugin also installs from a local folder:

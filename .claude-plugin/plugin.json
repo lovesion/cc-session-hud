@@ -2,6 +2,8 @@
   "name": "cc-session-hud",
   "version": "1.0.0",
   "description": "A live one-line session HUD in the band above the prompt: turns, steps, tok/s, tokens, cache hit rate, context window, plus two optional quota windows read from any HTTP endpoint.",
+  "author": { "name": "lovesion" },
+  "license": "MIT",
   "types": "./types/index.d.ts",
   "userConfig": {
     "language": {
