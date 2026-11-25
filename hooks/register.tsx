@@ -252,6 +252,8 @@ type QuotaReading = { firstPercent: number | null; secondPercent: number | null 
 type QuotaConfig = {
   url: string
   apiKey: string
+  /** The key a fetch resolved, kept so the cache fingerprint matches it. */
+  resolvedKey: string
   headerName: string
   headerPrefix: string
   mode: string
@@ -294,6 +296,11 @@ async function envKey($: EngineInterface): Promise<string> {
   }
 }
 
+/** The key to send: the configured one, else the environment variable. */
+async function resolveKey($: EngineInterface, config: QuotaConfig): Promise<string> {
+  return config.apiKey || (await envKey($))
+}
+
 async function readQuota(
   $: EngineInterface,
   config: QuotaConfig,
@@ -301,7 +308,9 @@ async function readQuota(
   const headers: Record<string, string> = {
     Accept: 'application/json',
   }
-  const key = config.apiKey || (await envKey($))
+  // The same key the store's fingerprint is taken over, so the cache is only
+  // reused by the key that actually filled it.
+  const key = config.resolvedKey || (await resolveKey($, config))
   if (key) {
     headers[config.headerName] = `${config.headerPrefix}${key}`
   }
@@ -336,6 +345,10 @@ async function syncQuota(
 
   config.inFlight = true
   try {
+    // Resolve the key once for this fetch so the request and the cache entry
+    // below agree on whose reading it is.
+    config.resolvedKey = await resolveKey($, config)
+
     // Keep real numbers up while refreshing; with none, say the fetch is on.
     await update($, quota, q =>
       q.firstPercent === null && q.secondPercent === null
@@ -352,7 +365,7 @@ async function syncQuota(
         await $.store.set('quota', {
           ...reading,
           at,
-          fingerprint: fingerprint(config.url, config.apiKey),
+          fingerprint: fingerprint(config.url, config.resolvedKey),
         })
       } catch {
         // The store only makes the next session draw faster.
@@ -385,9 +398,10 @@ async function syncQuota(
 async function seedQuota($: EngineInterface, config: QuotaConfig): Promise<void> {
   if (config.url === '') return
   try {
+    config.resolvedKey = await resolveKey($, config)
     const cached = objectOf(await $.store.get('quota'))
     if (!cached) return
-    if (cached.fingerprint !== fingerprint(config.url, config.apiKey)) return
+    if (cached.fingerprint !== fingerprint(config.url, config.resolvedKey)) return
     const at = typeof cached.at === 'number' ? cached.at : 0
     const firstPercent =
       typeof cached.firstPercent === 'number' ? cached.firstPercent : null
@@ -455,6 +469,7 @@ export const register: Register = (on, options) => {
   const config: QuotaConfig = {
     url: normalizeUrl(optionString(options, 'quotaUrl')),
     apiKey: cleanKey(optionString(options, 'quotaKey')),
+    resolvedKey: '',
     headerName: headerName || 'Authorization',
     headerPrefix: headerName ? optionString(options, 'quotaAuthPrefix') : 'Bearer ',
     mode: optionString(options, 'quotaMode') || 'object',
