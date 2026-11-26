@@ -1,6 +1,6 @@
 {
   "name": "cc-session-hud",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A live one-line session HUD in the band above the prompt: turns, steps, tok/s, tokens, cache hit rate, context window, plus two optional quota windows read from any HTTP endpoint.",
   "author": { "name": "lovesion" },
   "license": "MIT",
@@ -70,6 +70,12 @@
       "type": "string",
       "title": "Second window path",
       "description": "Dot path into the response JSON. Leave empty to show only one window."
+    },
+    "quotaRefreshSeconds": {
+      "type": "string",
+      "title": "Quota refresh interval (seconds)",
+      "description": "How often the quota side is redrawn. Empty keeps the five minute default. Use a low value only for a local endpoint that rotates which account it shows.",
+      "default": ""
     }
   }
 }

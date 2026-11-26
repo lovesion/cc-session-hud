@@ -31,8 +31,12 @@ import type { HudStats, QuotaFigures, UsageFigures } from '../types'
  * refused as owned by a different plugin.
  */
 
+// Five minutes is the default. An endpoint that rotates which account it
+// shows can ask for a shorter redraw through `quotaRefreshSeconds`; a remote
+// endpoint should keep this default so it is not polled every few seconds.
 const QUOTA_REFRESH_MS = 5 * 60 * 1000
 const QUOTA_MIN_GAP_MS = 60 * 1000
+const QUOTA_STORE_GAP_MS = 60 * 1000
 
 const stats = atom(
   { plugin: 'cc-session-hud', key: 'stats' } as const,
@@ -59,10 +63,13 @@ const quota = atom(
   {
     firstPercent: null,
     secondPercent: null,
+    name: '',
+    label1: '',
+    label2: '',
     at: 0,
     status: 'idle',
   } as QuotaFigures,
-  { shape: 'quota-1' },
+  { shape: 'quota-2' },
 )
 
 // ── labels ──────────────────────────────────────────────────────────────────
@@ -243,7 +250,23 @@ function windowPercent(value: unknown, mode: string): number | null {
   return clampPercent(100 - (used / cap) * 100)
 }
 
-type QuotaReading = { firstPercent: number | null; secondPercent: number | null }
+type QuotaReading = {
+  firstPercent: number | null
+  secondPercent: number | null
+  /** The account the endpoint is showing; '' when it sends none. */
+  name: string
+  /** A label the endpoint drew with each window; '' to keep the option. */
+  label1: string
+  label2: string
+}
+
+/** The short label an endpoint may put on a window object. */
+function windowLabel(value: unknown): string {
+  const w = objectOf(value)
+  if (!w) return ''
+  const label = w['label']
+  return typeof label === 'string' ? label.trim() : ''
+}
 
 /**
  * What a quota refresh needs. It is a top-level shape because the loader only
@@ -260,6 +283,8 @@ type QuotaConfig = {
   path1: string
   path2: string
   lastAttemptAt: number
+  /** When the reading was last put in the store; not on every display tick. */
+  lastStoreAt: number
   inFlight: boolean
 }
 
@@ -317,15 +342,16 @@ async function readQuota(
   const res = await $.http.fetch(config.url, { headers })
   if (!res.ok) return null
   const body = parseJson(res.text)
+  const first = config.path1 === '' ? undefined : atPath(body, config.path1)
+  const second = config.path2 === '' ? undefined : atPath(body, config.path2)
+  const root = objectOf(body)
+  const name = root && typeof root['name'] === 'string' ? root['name'].trim() : ''
   const reading: QuotaReading = {
-    firstPercent:
-      config.path1 === ''
-        ? null
-        : windowPercent(atPath(body, config.path1), config.mode),
-    secondPercent:
-      config.path2 === ''
-        ? null
-        : windowPercent(atPath(body, config.path2), config.mode),
+    firstPercent: config.path1 === '' ? null : windowPercent(first, config.mode),
+    secondPercent: config.path2 === '' ? null : windowPercent(second, config.mode),
+    name,
+    label1: windowLabel(first),
+    label2: windowLabel(second),
   }
   if (reading.firstPercent === null && reading.secondPercent === null) {
     return null
@@ -361,14 +387,18 @@ async function syncQuota(
     if (reading) {
       const at = Date.now()
       await update($, quota, () => ({ ...reading, at, status: 'ready' as const }))
-      try {
-        await $.store.set('quota', {
-          ...reading,
-          at,
-          fingerprint: fingerprint(config.url, config.resolvedKey),
-        })
-      } catch {
-        // The store only makes the next session draw faster.
+      // A three-second display tick must not mean a store write every tick.
+      if (at - config.lastStoreAt >= QUOTA_STORE_GAP_MS) {
+        try {
+          await $.store.set('quota', {
+            ...reading,
+            at,
+            fingerprint: fingerprint(config.url, config.resolvedKey),
+          })
+          config.lastStoreAt = at
+        } catch {
+          // The store only makes the next session draw faster.
+        }
       }
     } else {
       await update($, quota, q =>
@@ -411,6 +441,9 @@ async function seedQuota($: EngineInterface, config: QuotaConfig): Promise<void>
     await update($, quota, () => ({
       firstPercent,
       secondPercent,
+      name: typeof cached.name === 'string' ? cached.name : '',
+      label1: typeof cached.label1 === 'string' ? cached.label1 : '',
+      label2: typeof cached.label2 === 'string' ? cached.label2 : '',
       at,
       status: 'ready' as const,
     }))
@@ -437,9 +470,13 @@ function quotaText(
     }
     return `${label}:${value === null ? labels.none : `${value}%`}`
   }
-  return [one(label1, q.firstPercent), one(label2, q.secondPercent)]
-    .filter(part => part !== '')
-    .join(' ')
+  const parts = [
+    one(q.label1 || label1, q.firstPercent),
+    one(q.label2 || label2, q.secondPercent),
+  ].filter(part => part !== '')
+  if (parts.length === 0) return ''
+  const windows = parts.join(' ')
+  return q.name === '' ? windows : `${q.name} ${windows}`
 }
 
 function optionString(options: PluginOptions, key: string): string {
@@ -456,6 +493,18 @@ function optionBool(
   return typeof value === 'boolean' ? value : fallback
 }
 
+/**
+ * How often the quota side is redrawn. Blank or unreadable keeps the five
+ * minute default; an endpoint that rotates its own windows can ask for less,
+ * down to one second and up to an hour.
+ */
+function refreshIntervalMs(options: PluginOptions): number {
+  const seconds = Number(optionString(options, 'quotaRefreshSeconds'))
+  if (!Number.isFinite(seconds) || seconds <= 0) return QUOTA_REFRESH_MS
+  const ms = Math.round(seconds * 1000)
+  return Math.max(1000, Math.min(60 * 60 * 1000, ms))
+}
+
 function normalizeUrl(raw: string): string {
   const trimmed = raw.replace(/\/+$/, '')
   return /^https?:\/\/[^\s]+$/i.test(trimmed) ? trimmed : ''
@@ -466,6 +515,7 @@ export const register: Register = (on, options) => {
   // `session.start`: a drawing made before the session starts (a test mount, a
   // band restored after a reload) then already has the right words and URL.
   const headerName = optionString(options, 'quotaAuthHeader')
+  const refreshMs = refreshIntervalMs(options)
   const config: QuotaConfig = {
     url: normalizeUrl(optionString(options, 'quotaUrl')),
     apiKey: cleanKey(optionString(options, 'quotaKey')),
@@ -476,6 +526,7 @@ export const register: Register = (on, options) => {
     path1: optionString(options, 'quotaPath1'),
     path2: optionString(options, 'quotaPath2'),
     lastAttemptAt: 0,
+    lastStoreAt: 0,
     inFlight: false,
   }
   let quotaTimer: { cancel: () => void } | null = null
@@ -490,7 +541,7 @@ export const register: Register = (on, options) => {
 
     // A cheap "the module really loaded" marker, also what a self-check reads.
     try {
-      await $.store.set('loadedAt', { at: Date.now(), version: '1.0.0' })
+      await $.store.set('loadedAt', { at: Date.now(), version: '1.0.1' })
     } catch {
       // The store is a nicety; never block the session on it.
     }
@@ -506,7 +557,7 @@ export const register: Register = (on, options) => {
     quotaTimer = null
     if (config.url !== '') {
       await seedQuota($, config)
-      quotaTimer = $.clock.every(QUOTA_REFRESH_MS, () => {
+      quotaTimer = $.clock.every(refreshMs, () => {
         void syncQuota($, config, true).catch(() => {})
       })
       void syncQuota($, config, true).catch(() => {})

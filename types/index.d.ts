@@ -43,6 +43,11 @@ export type QuotaFigures = {
   firstPercent: number | null
   /** Share of the second window still available. */
   secondPercent: number | null
+  /** Account name the endpoint sent, drawn before the windows; '' for none. */
+  name: string
+  /** Labels the endpoint sent with each window; '' falls back to the option. */
+  label1: string
+  label2: string
   /** `$.clock.now()` milliseconds of the last successful reading. */
   at: number
 }

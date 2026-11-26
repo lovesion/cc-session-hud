@@ -61,6 +61,7 @@ Every option is optional; the HUD works with none of them.
 | `quotaMode` | `object` | How a window is read: `object` (`{used, cap}` → share left), `percentRemaining`, or `percentUsed`. |
 | `quotaLabel1` / `quotaLabel2` | `5h` / `wk` | Labels drawn before each window. |
 | `quotaPath1` / `quotaPath2` | *(empty)* | Dot paths into the response JSON. A numeric segment indexes an array (`windows.0.percent`). Empty hides that window. |
+| `quotaRefreshSeconds` | *(empty)* | How often the quota side is redrawn, in seconds (1 to 3600). Empty keeps five minutes. Use a low value only for a local endpoint that rotates which account it shows. |
 
 Set them with `/config` (find the `cc-session-hud` rows) or in `settings.json`:
 
@@ -102,10 +103,27 @@ An endpoint that answers already-computed remaining shares:
 Use `quotaMode: "percentRemaining"`, `quotaPath1: "limits.0.remaining"`,
 `quotaPath2: "limits.1.remaining"`.
 
+A response may name the account and label its own windows. A top-level `name`
+and a `label` on each window object take precedence over `quotaLabel1` and
+`quotaLabel2`:
+
+```json
+{ "name": "GOAT",
+  "windows": { "first":  { "used": 42, "cap": 100, "label": "5h" },
+               "second": { "used": 18, "cap": 60,  "label": "wk" } } }
+```
+
+→ `GOAT 5h:58% wk:70%`. This is what makes a rotating endpoint readable: it can
+return a different account on every fetch, and the band says which one it is.
+Pair it with `quotaRefreshSeconds` so the rotation is redrawn at the pace the
+endpoint changes.
+
 ### How the quota side behaves
 
-- The first fetch starts when the session opens, then every five minutes, and
-  again after each turn (at most once per minute).
+- The first fetch starts when the session opens, then every five minutes (or
+  `quotaRefreshSeconds`), and again after each turn (at most once per minute).
+  Only the last reading is written to the store, at most once a minute, so a
+  short refresh interval does not mean a write every tick.
 - A cached reading from the same endpoint and key is drawn at once on the next
   session, then refreshed in the background.
 - A failed request keeps the last real reading. With no reading ever, the band

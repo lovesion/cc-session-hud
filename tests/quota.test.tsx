@@ -31,7 +31,7 @@ const BODY = JSON.stringify({
   limits: [{ remaining: 58 }, { remaining: 82 }],
 })
 
-function stubEngine(on: On): void {
+function stubEngine(on: On, body: string = BODY): void {
   // Nothing sits beneath the plugin in a test, so each call on `$` the plugin
   // makes while starting and reading quota is answered here.
   on('session.start', (_, e) => ({ sessionId: 's', cwd: e.cwd }))
@@ -41,7 +41,7 @@ function stubEngine(on: On): void {
   mock.clock(on)
   on('ui.status', () => ({ value: undefined }))
   on('http.fetch', () => ({
-    value: { status: 200, ok: true, headers: {}, text: BODY },
+    value: { status: 200, ok: true, headers: {}, text: body },
   }))
 }
 
@@ -68,6 +68,36 @@ test(
     const row = await ui.find({ type: 'Text', text: /5h:/ })
 
     expect(row?.text).toContain('5h:58% wk:70%')
+    await ui.unmount()
+  },
+)
+
+test(
+  'an endpoint may name the account and label its own windows',
+  {
+    options: {
+      quotaUrl: 'https://example.test/rotating',
+      quotaMode: 'object',
+      quotaPath1: 'windows.first',
+      quotaPath2: 'windows.second',
+    },
+  },
+  async ($, on) => {
+    stubEngine(
+      on,
+      JSON.stringify({
+        name: 'GOAT',
+        windows: {
+          first: { used: 42, cap: 100, label: '5h' },
+          second: { used: 18, cap: 60, label: '周' },
+        },
+      }),
+    )
+
+    const ui = await mountAfterStart($, 'desktop')
+    const row = await ui.find({ type: 'Text', text: /GOAT/ })
+
+    expect(row?.text).toContain('GOAT 5h:58% 周:70%')
     await ui.unmount()
   },
 )
