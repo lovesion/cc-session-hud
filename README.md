@@ -1,3 +1,5 @@
+[English](README.md) · [简体中文](README.zh-CN.md)
+
 # cc-session-hud
 
 A live, one-line HUD for Claude Code, drawn in the documented band directly
